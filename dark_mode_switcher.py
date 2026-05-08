@@ -38,6 +38,8 @@ class DarkModeSwitcher(plugin.MenuItem):
     change_cb = None
 
     conn_handles = []
+    interface_settings = None
+    interface_settings_conn_handle = None
     pending_apply_id = None
 
     def __init__(self):
@@ -53,11 +55,7 @@ class DarkModeSwitcher(plugin.MenuItem):
 
     @staticmethod
     def setup_theme_monitor():
-        settings = Gtk.Settings.get_default()
-        if settings is None or DarkModeSwitcher.conn_handles:
-            return
-
-        def _on_theme_changed(settings, _gparam):
+        def _on_theme_changed(*_args):
             if DarkModeSwitcher.mode != DarkModeSwitcher.MODE_AUTO:
                 return
 
@@ -66,23 +64,57 @@ class DarkModeSwitcher(plugin.MenuItem):
             if callable(DarkModeSwitcher.change_cb):
                 DarkModeSwitcher.change_cb(is_dark)
 
-        for property_name in (
-            'notify::gtk-theme-name',
-            'notify::gtk-application-prefer-dark-theme',
-        ):
-            DarkModeSwitcher.conn_handles.append(
-                settings.connect(property_name, _on_theme_changed)
-            )
+        settings = Gtk.Settings.get_default()
+        if settings is not None and not DarkModeSwitcher.conn_handles:
+            for property_name in (
+                'notify::gtk-theme-name',
+                'notify::gtk-application-prefer-dark-theme',
+            ):
+                DarkModeSwitcher.conn_handles.append(
+                    settings.connect(property_name, _on_theme_changed)
+                )
+
+        if DarkModeSwitcher.interface_settings_conn_handle is not None:
+            return
+
+        try:
+            schema_source = Gio.SettingsSchemaSource.get_default()
+            if schema_source is None:
+                return
+            schema = schema_source.lookup('org.gnome.desktop.interface', True)
+            if schema is None:
+                return
+            interface_settings = Gio.Settings.new('org.gnome.desktop.interface')
+            if 'color-scheme' not in interface_settings.keys():
+                return
+        except Exception:
+            return
+
+        DarkModeSwitcher.interface_settings = interface_settings
+        DarkModeSwitcher.interface_settings_conn_handle = interface_settings.connect(
+            'changed::color-scheme',
+            _on_theme_changed,
+        )
 
     @staticmethod
     def teardown_theme_monitor():
         settings = Gtk.Settings.get_default()
-        if settings is None:
-            DarkModeSwitcher.conn_handles = []
-            return
-        for conn_handle in DarkModeSwitcher.conn_handles:
-            settings.disconnect(conn_handle)
+        if settings is not None:
+            for conn_handle in DarkModeSwitcher.conn_handles:
+                settings.disconnect(conn_handle)
         DarkModeSwitcher.conn_handles = []
+        if (
+            DarkModeSwitcher.interface_settings is not None
+            and DarkModeSwitcher.interface_settings_conn_handle is not None
+        ):
+            DarkModeSwitcher.interface_settings.disconnect(
+                DarkModeSwitcher.interface_settings_conn_handle
+            )
+        DarkModeSwitcher.interface_settings = None
+        DarkModeSwitcher.interface_settings_conn_handle = None
+
+    def unload(self):
+        self.__class__.teardown_theme_monitor()
 
     @staticmethod
     def system_prefers_dark():
