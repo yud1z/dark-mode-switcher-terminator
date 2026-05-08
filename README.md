@@ -32,7 +32,7 @@ A Terminator profile already includes the color scheme, palette, font, backgroun
 Clone this repository:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/dark-mode-switcher-terminator.git
+git clone https://github.com/yud1z/dark-mode-switcher-terminator.git
 cd dark-mode-switcher-terminator
 ```
 
